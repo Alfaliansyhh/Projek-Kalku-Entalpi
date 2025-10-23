@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalkulator Entalpi Standar</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;max-width:920px;margin:24px auto;padding:12px}
+    h1{font-size:20px;margin-bottom:6px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{display:block;margin-bottom:6px;font-weight:600}
+    input,select{width:100%;padding:8px;margin-bottom:8px;border-radius:6px;border:1px solid #ccc}
+    button{padding:8px 12px;border-radius:6px;border:0;background:#0b74de;color:#fff;cursor:pointer}
+    .box{background:#fff;padding:12px;border-radius:8px;border:1px solid #e6e6e6}
+    .result{margin-top:12px;padding:10px;background:#f6fbff;border-radius:8px;border:1px solid #dfefff}
+    .small{font-size:13px;color:#444}
+    .row{display:flex;gap:8px}
+    .row > *{flex:1}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{padding:6px;border:1px solid #eee;text-align:left}
+  </style>
+</head>
+<body>
+  <h1>Kalkulator Entalpi Standar</h1>
+  <div class="small">Hitung ΔH°reaksi menggunakan ΔHf° standar. Pilih mode lalu isi spesi dan koefisien.</div>
+
+  <div class="grid" style="margin-top:12px">
+    <div class="box">
+      <label>Mode</label>
+      <select id="mode">
+        <option value="formation">Entalpi Pembentukan Reaksi (ΔH°)</option>
+        <option value="decomposition">Entalpi Penguraian Standar (ΔH° uraian dari senyawa ke unsur)</option>
+        <option value="combustion">Entalpi Pembakaran Standar (ΔH°c)</option>
+      </select>
+
+      <label>Jumlah reaktan (maks 5)</label>
+      <input id="nReact" type="number" value="2" min="1" max="5" />
+      <label>Jumlah produk (maks 5)</label>
+      <input id="nProd" type="number" value="2" min="1" max="5" />
+
+      <button id="build">Buat Form Reaksi</button>
+    </div>
+
+    <div class="box">
+      <label>Basis data ΔHf° contoh (kJ/mol)</label>
+      <table>
+        <thead><tr><th>Spesi</th><th>ΔHf° (kJ/mol)</th></tr></thead>
+        <tbody id="dbTable"></tbody>
+      </table>
+      <div class="small" style="margin-top:8px">Kamu bisa tambahkan nilai manual di formulir reaktan/produk.</div>
+    </div>
+  </div>
+
+  <form id="reactionForm" class="box" style="margin-top:12px;display:none">
+    <div id="reactants"></div>
+    <hr />
+    <div id="products"></div>
+    <div style="margin-top:10px" class="row">
+      <button type="button" id="calc">Hitung ΔH°</button>
+      <button type="button" id="clear">Bersihkan</button>
+    </div>
+  </form>
+
+  <div id="output" class="result" hidden></div>
+
+  <script>
+    // Basis data contoh ΔHf° (kJ/mol)
+    const db = {
+      'C(graphite)': 0,
+      'H2(g)': 0,
+      'O2(g)': 0,
+      'N2(g)': 0,
+      'H2O(l)': -285.83,
+      'H2O(g)': -241.82,
+      'CO2(g)': -393.5,
+      'CH4(g)': -74.8,
+      'C2H6(g)': -84.0,
+      'NH3(g)': -45.9,
+      'SO2(g)': -296.8
+    };
+
+    function renderDb(){
+      const tbody = document.getElementById('dbTable');
+      tbody.innerHTML = '';
+      for(const k in db){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${k}</td><td>${db[k]}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    renderDb();
+
+    document.getElementById('build').addEventListener('click', ()=>{
+      const nR = parseInt(document.getElementById('nReact').value)||1;
+      const nP = parseInt(document.getElementById('nProd').value)||1;
+      buildForm(nR, nP);
+    });
+
+    function buildForm(nR, nP){
+      const reactDiv = document.getElementById('reactants');
+      const prodDiv = document.getElementById('products');
+      reactDiv.innerHTML = '<label>Reaktan</label>';
+      prodDiv.innerHTML = '<label>Produk</label>';
+
+      for(let i=0;i<nR;i++){
+        const el = document.createElement('div');
+        el.innerHTML = `
+          <div class="row" style="margin-bottom:8px">
+            <input placeholder="Koefisien (contoh 2)" type="number" min="0" step="any" class="coeff" value="1" />
+            <input placeholder="Nama spesi (contoh CO2(g))" class="species" />
+            <input placeholder="ΔHf° kJ/mol (kosong pakai DB)" class="hf" />
+          </div>`;
+        reactDiv.appendChild(el);
+      }
+
+      for(let i=0;i<nP;i++){
+        const el = document.createElement('div');
+        el.innerHTML = `
+          <div class="row" style="margin-bottom:8px">
+            <input placeholder="Koefisien (contoh 1)" type="number" min="0" step="any" class="coeff" value="1" />
+            <input placeholder="Nama spesi (contoh H2O(l))" class="species" />
+            <input placeholder="ΔHf° kJ/mol (kosong pakai DB)" class="hf" />
+          </div>`;
+        prodDiv.appendChild(el);
+      }
+
+      document.getElementById('reactionForm').style.display = 'block';
+      document.getElementById('output').hidden = true;
+    }
+
+    function parseEntries(container){
+      const rows = Array.from(container.querySelectorAll('.row'));
+      const list = [];
+      rows.forEach(r=>{
+        const coeff = parseFloat(r.querySelector('.coeff').value) || 0;
+        const species = r.querySelector('.species').value.trim();
+        const hfInput = r.querySelector('.hf').value.trim();
+        let hf = null;
+        if(hfInput !== '') hf = parseFloat(hfInput);
+        if(hf === null){
+          if(db.hasOwnProperty(species)) hf = db[species];
+        }
+        list.push({coeff, species, hf});
+      });
+      return list;
+    }
+
+    document.getElementById('calc').addEventListener('click', ()=>{
+      const mode = document.getElementById('mode').value;
+      const reactants = parseEntries(document.getElementById('reactants'));
+      const products = parseEntries(document.getElementById('products'));
+
+      // validation
+      const missing = [];
+      [...reactants,...products].forEach(s=>{
+        if(!s.species) missing.push('Nama spesi kosong');
+        if(s.hf === null || isNaN(s.hf)) missing.push(`ΔHf° tidak tersedia untuk ${s.species}. Tambah nilai di kolom atau DB.`);
+      });
+      if(missing.length){
+        showOutput('Error: ' + missing[0]);
+        return;
+      }
+
+      // Hitung ΔH°reaksi
+      const sumProducts = products.reduce((acc,s)=>acc + s.coeff * s.hf, 0);
+      const sumReact = reactants.reduce((acc,s)=>acc + s.coeff * s.hf, 0);
+      const deltaH = sumProducts - sumReact; // kJ per reaksi sesuai koefisien
+
+      if(mode === 'formation'){
+        showOutput(`ΔH°reaksi = ΣΔHf°(produk) - ΣΔHf°(reaktan) = ${formatNum(deltaH)} kJ`);
+      } else if(mode === 'decomposition'){
+        // decomposition of compound(s) to elements. For simplicity, if user inputs single compound -> -ΔHf of compound
+        if(reactants.length===1 && products.length>0){
+          showOutput(`ΔH° uraian = -ΔHf°(senyawa) = ${formatNum(-reactants[0].hf)} kJ per mol senyawa`);
+        } else {
+          showOutput(`ΔH° uraian (umum) = ${formatNum(deltaH)} kJ. Gunakan format: reaktan = senyawa; produk = unsur (contoh: C(graphite), H2(g), O2(g))`);
+        }
+      } else if(mode === 'combustion'){
+        showOutput(`ΔH° pembakaran = ΣΔHf°(produk) - ΣΔHf°(reaktan) = ${formatNum(deltaH)} kJ`);
+      } else {
+        showOutput(`ΔH° = ${formatNum(deltaH)} kJ`);
+      }
+    });
+
+    function formatNum(n){
+      return Number.parseFloat(n).toFixed(2);
+    }
+
+    function showOutput(text){
+      const out = document.getElementById('output');
+      out.hidden = false;
+      out.innerHTML = `<div class="small">${text}</div>`;
+    }
+
+    document.getElementById('clear').addEventListener('click', ()=>{
+      document.getElementById('reactionForm').style.display = 'none';
+      document.getElementById('output').hidden = true;
+    });
+
+    // contoh otomatis build form awal
+    buildForm(2,2);
+  </script>
+</body>
+</html>
